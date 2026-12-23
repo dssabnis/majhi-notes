@@ -379,9 +379,32 @@ export function mountSheet(el, note, opts) {
   const colW = c => (data.colW && data.colW[c]) || DEF_W;
   const rowH = r => (data.rowH && data.rowH[r]) || DEF_H;
   function applySize(kind, i, px) {
-    const sel = kind === 'c' ? `input.cell[data-c="${i}"]` : `input.cell[data-r="${i}"]`;
+    const sel = kind === 'c' ? `.cell[data-c="${i}"]` : `.cell[data-r="${i}"]`;
     table.querySelectorAll(sel).forEach(inp => { if (kind === 'c') inp.style.width = px + 'px'; else inp.style.height = px + 'px'; });
     if (kind === 'r') { const hd = table.querySelector(`th.rh .hd[data-r="${i}"]`); if (hd) hd.style.height = px + 'px'; }
+    if (kind === 'c') fitAll();
+  }
+  // Word wrap: columns listed in data.wrap show cells as multi-line boxes; their row grows to fit the text.
+  const isWrap = c => !!(data.wrap && data.wrap[c]);
+  function fitRow(r) {
+    const cells = [...table.querySelectorAll(`.cell[data-r="${r}"]`)];
+    if (!cells.some(x => x.tagName === 'TEXTAREA')) return;
+    cells.forEach(x => { x.style.height = rowH(r) + 'px'; });
+    let need = rowH(r);
+    cells.forEach(x => { if (x.tagName === 'TEXTAREA') need = Math.max(need, Math.min(MAX_H * 3, x.scrollHeight + 2)); });
+    cells.forEach(x => { x.style.height = need + 'px'; });
+    const hd = table.querySelector(`th.rh .hd[data-r="${r}"]`); if (hd) hd.style.height = need + 'px';
+  }
+  function fitAll() { if (!data.wrap) return; for (let r = 0; r < data.rows; r++) fitRow(r); }
+  function toggleWrap() {
+    if (opts.readOnly) return;
+    const p = parseRef(active) || { c: 0, r: 0 };
+    if (!data.wrap) data.wrap = {};
+    if (data.wrap[p.c]) delete data.wrap[p.c]; else data.wrap[p.c] = 1;
+    if (!Object.keys(data.wrap).length) delete data.wrap;
+    toast((isWrap(p.c) ? t('wrapOn') : t('wrapOff')).replace('{x}', colName(p.c)));
+    save(); draw(); markActive();
+    const n = table.querySelector(`.cell[data-ref="${active}"]`); if (n) n.focus();
   }
   function setSize(kind, i, px) {
     const key = kind === 'c' ? 'colW' : 'rowH';
@@ -432,11 +455,11 @@ export function mountSheet(el, note, opts) {
       onclick: e => { e.preventDefault(); e.stopPropagation(); window.open(url, '_blank', 'noopener'); } }, '↗'));
   }
   function draw() {
-    const head = h('tr', {}, h('th', { class: 'corner' }), ...Array.from({ length: data.cols }, (_, c) => h('th', { class: 'ch' }, h('div', { class: 'hd' }, colName(c), grip('c', c)))));
+    const head = h('tr', {}, h('th', { class: 'corner' }), ...Array.from({ length: data.cols }, (_, c) => h('th', { class: 'ch' }, h('div', { class: 'hd' }, colName(c) + (isWrap(c) ? ' ↵' : ''), grip('c', c)))));
     const rows = Array.from({ length: data.rows }, (_, r) => h('tr', {}, h('th', { class: 'rh' }, h('div', { class: 'hd', 'data-r': String(r), style: `height:${rowH(r)}px` }, String(r + 1), grip('r', r))),
       ...Array.from({ length: data.cols }, (_, c) => {
         const ref = refName(c, r);
-        const inp = h('input', { class: 'cell', 'data-ref': ref, 'data-c': String(c), 'data-r': String(r), 'aria-label': ref, readOnly: !!opts.readOnly });
+        const inp = h(isWrap(c) ? 'textarea' : 'input', { class: isWrap(c) ? 'cell wrap' : 'cell', rows: isWrap(c) ? '1' : null, 'data-ref': ref, 'data-c': String(c), 'data-r': String(r), 'aria-label': ref, readOnly: !!opts.readOnly });
         if (data.colW && data.colW[c]) inp.style.width = data.colW[c] + 'px';
         if (data.rowH && data.rowH[r]) inp.style.height = data.rowH[r] + 'px';
         inp.value = displayValue(values[ref]);
@@ -446,10 +469,11 @@ export function mountSheet(el, note, opts) {
         return td;
       })));
     table.replaceChildren(h('thead', {}, head), h('tbody', {}, ...rows));
+    requestAnimationFrame(fitAll);
   }
   function refreshValues(except) {
     values = evaluateSheet(data.cells);
-    table.querySelectorAll('input.cell').forEach(inp => {
+    table.querySelectorAll('.cell').forEach(inp => {
       const ref = inp.dataset.ref;
       if (ref === except) return;
       inp.value = displayValue(values[ref]);
@@ -457,6 +481,7 @@ export function mountSheet(el, note, opts) {
       inp.classList.toggle('err', !!(values[ref] && values[ref].err));
       linkBtn(inp.parentNode, ref);
     });
+    fitAll();
   }
   function setRaw(ref, v) {
     if (v === '') delete data.cells[ref]; else data.cells[ref] = v;
@@ -467,38 +492,41 @@ export function mountSheet(el, note, opts) {
     if (th && !e.target.closest('.grip')) {
       const p = parseRef(active) || { c: 0, r: 0 };
       const ref = th.classList.contains('rh') ? refName(p.c, +th.querySelector('.hd').dataset.r) : refName([...th.parentNode.children].indexOf(th) - 1, p.r);
-      const n = table.querySelector(`input[data-ref="${ref}"]`); if (n) n.focus();
+      const n = table.querySelector(`.cell[data-ref="${ref}"]`); if (n) n.focus();
       return;
     }
-    const inp = e.target.closest('input.cell'); if (!inp || !(e.ctrlKey || e.metaKey)) return;
+    const inp = e.target.closest(".cell"); if (!inp || !(e.ctrlKey || e.metaKey)) return;
     const url = urlOf(values[inp.dataset.ref]); if (url) { e.preventDefault(); window.open(url, '_blank', 'noopener'); }
   });
   table.addEventListener('focusin', e => {
-    const inp = e.target.closest('input.cell'); if (!inp) return;
+    const inp = e.target.closest(".cell"); if (!inp) return;
     active = inp.dataset.ref; markActive();
     inp.value = data.cells[active] ?? ''; fx.value = inp.value;
     inp.classList.remove('err', 'num');
   });
   table.addEventListener('input', e => {
-    const inp = e.target.closest('input.cell'); if (!inp) return;
+    const inp = e.target.closest(".cell"); if (!inp) return;
     fx.value = inp.value; setRaw(inp.dataset.ref, inp.value);
+    if (inp.tagName === 'TEXTAREA') fitRow(+inp.dataset.r);
   });
   table.addEventListener('focusout', e => {
-    const inp = e.target.closest('input.cell'); if (!inp) return;
+    const inp = e.target.closest(".cell"); if (!inp) return;
     refreshValues();
   });
   table.addEventListener('keydown', e => {
-    const inp = e.target.closest('input.cell'); if (!inp) return;
+    const inp = e.target.closest(".cell"); if (!inp) return;
     const p = parseRef(inp.dataset.ref);
     let next = null;
+    if (inp.tagName === 'TEXTAREA' && e.key === 'Enter' && (e.shiftKey || e.altKey)) return;
+    if (inp.tagName === 'TEXTAREA' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) return;
     if (e.key === 'Enter' || (e.key === 'ArrowDown' && !e.shiftKey)) next = refName(p.c, Math.min(data.rows - 1, p.r + 1));
     else if (e.key === 'ArrowUp') next = refName(p.c, Math.max(0, p.r - 1));
-    if (next) { e.preventDefault(); const n = table.querySelector(`input[data-ref="${next}"]`); n && n.focus(); }
+    if (next) { e.preventDefault(); const n = table.querySelector(`.cell[data-ref="${next}"]`); n && n.focus(); }
   });
   fx.addEventListener('input', () => {
     if (opts.readOnly) return;
     setRaw(active, fx.value);
-    const inp = table.querySelector(`input[data-ref="${active}"]`);
+    const inp = table.querySelector(`.cell[data-ref="${active}"]`);
     if (inp && document.activeElement !== inp) { refreshValues(); }
     else if (inp) inp.value = fx.value;
   });
@@ -510,6 +538,7 @@ export function mountSheet(el, note, opts) {
     btn('🗑 ' + t('delThisRow'), () => rowColOp('r', -1)),
     btn('+ ' + t('colRight'), () => rowColOp('c', +1)),
     btn('🗑 ' + t('delThisCol'), () => rowColOp('c', -1)),
+    btn('↵ ' + t('wrapCol'), toggleWrap),
     h('button', { type: 'button', class: 'chip', onclick: () => opts.download({ name: (note.title || 'sheet') + '.csv', mime: 'text/csv', content: sheetToCSV(data) }) }, t('exportCSV')),
     h('button', { type: 'button', class: 'chip', onclick: () => toast(t('sheetHelp'), 8000) }, '?'),
   );
@@ -532,7 +561,7 @@ export function mountSheet(el, note, opts) {
     }
     values = evaluateSheet(data.cells);
     save(); draw(); markActive();
-    const n = table.querySelector(`input[data-ref="${active}"]`); if (n) n.focus();
+    const n = table.querySelector(`.cell[data-ref="${active}"]`); if (n) n.focus();
   }
   function markActive() {
     const p = parseRef(active); addr.textContent = active;
@@ -544,9 +573,9 @@ export function mountSheet(el, note, opts) {
   el.append(tools, h('div', { class: 'fx-bar' }, addr, fx), host);
   draw();
   return {
-    focus: () => { const i = table.querySelector('input.cell'); i && i.focus(); },
+    focus: () => { const i = table.querySelector('.cell'); i && i.focus(); },
     insertText: s => {
-      const inp = table.querySelector(`input[data-ref="${active}"]`);
+      const inp = table.querySelector(`.cell[data-ref="${active}"]`);
       if (inp && !opts.readOnly) { inp.focus(); insertIntoTextarea(inp, s); }
     },
     flush() {}, destroy() {}, data,

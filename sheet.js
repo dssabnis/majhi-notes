@@ -215,6 +215,7 @@ export function parseSheet(text) {
       const out = { rows: Math.max(1, d.rows | 0 || 20), cols: Math.max(1, d.cols | 0 || 8), cells: d.cells };
       if (d.colW && typeof d.colW === 'object') out.colW = d.colW;
       if (d.rowH && typeof d.rowH === 'object') out.rowH = d.rowH;
+      if (d.wrap && typeof d.wrap === 'object') out.wrap = d.wrap;
       return out;
     }
   } catch (e) { /* fall through */ }
@@ -264,8 +265,8 @@ export function shiftSheet(data, axis, at, delta) {
     cells[isR ? refName(p.c, n) : refName(n, p.r)] = rewrite(v);
   }
   data.cells = cells;
-  const key = isR ? 'rowH' : 'colW';
-  if (data[key]) {
+  for (const key of isR ? ['rowH'] : ['colW', 'wrap']) {
+    if (!data[key]) continue;
     const o = {};
     for (const [i, v] of Object.entries(data[key])) { const n = move(+i); if (n != null) o[n] = v; }
     if (Object.keys(o).length) data[key] = o; else delete data[key];

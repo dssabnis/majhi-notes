@@ -189,9 +189,10 @@ table.sheet { border-collapse: collapse; font-size: .95em; }
 table.sheet th { position: sticky; top: 0; background: var(--panel2); font-weight: 600; font-size: .85em; color: var(--muted); border: 1px solid var(--line); padding: 2px 6px; min-width: 40px; z-index: 1; }
 table.sheet tbody th { position: sticky; left: 0; z-index: 1; }
 table.sheet td { border: 1px solid var(--line); padding: 0; }
-input.cell { box-sizing: border-box; width: 110px; border: 0; padding: 7px 8px; background: transparent; min-height: 38px; }
-input.cell.num { text-align: right; font-variant-numeric: tabular-nums; }
-input.cell.err { color: var(--danger); font-weight: 700; }
+input.cell, textarea.cell { box-sizing: border-box; width: 110px; border: 0; padding: 7px 8px; background: transparent; min-height: 38px; }
+textarea.cell.wrap { display: block; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: inherit; line-height: 1.35; vertical-align: top; }
+input.cell.num, textarea.cell.num { text-align: right; font-variant-numeric: tabular-nums; }
+input.cell.err, textarea.cell.err { color: var(--danger); font-weight: 700; }
 table.sheet th.ch, table.sheet th.rh { padding: 0; }
 table.sheet .hd { position: relative; display: block; padding: 2px 16px 2px 6px; user-select: none; -webkit-user-select: none; }
 @media (pointer: coarse) { table.sheet th.ch .hd { padding-right: 26px; } }
@@ -205,11 +206,11 @@ table.sheet th.rh .hd { padding: 0 6px; box-sizing: border-box; display: flex; a
 .grip:hover::after, .grip.dragging::after { background: var(--accent); opacity: 1; }
 @media (pointer: coarse) { .grip-c { width: 24px; } .grip-r { height: 18px; } }
 table.sheet td.has-link { position: relative; }
-table.sheet td.has-link input.cell:not(:focus) { color: var(--accent); text-decoration: underline; padding-right: 30px; }
+table.sheet td.has-link .cell:not(:focus) { color: var(--accent); text-decoration: underline; padding-right: 30px; }
 table.sheet th.act-h { background: var(--sel); color: var(--accent); font-weight: 700; }
 .cell-link { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border: 0; border-radius: 6px; background: var(--panel2); color: var(--accent); font-weight: 700; cursor: pointer; padding: 0; line-height: 26px; }
 .cell-link:hover { background: var(--sel); }
-input.cell:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--panel); }
+input.cell:focus, textarea.cell:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--panel); }
 
 /* tasks */
 .task-add { display: flex; gap: 8px; padding: 12px 14px 4px; }
